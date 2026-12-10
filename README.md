@@ -71,18 +71,60 @@ The script downloads the official CSV automatically. If that fails, download htt
 
 `results/SUMMARY.md` — automatically generated results table and observed differences; `results/metrics.csv` — all models, both domains, common cutoff and model policy; `splits.csv` — counts and label prevalence; `subgroup_audit.csv` — subgroup diagnostics; `feature_drift.csv` — PSI; `attribution_shift.csv` — attribution magnitudes/ranks; `cost_sensitivity.csv` — review trade-offs; `local_explanation.csv` and `local_summary.json` — anonymized example; `run_manifest.json` — seed, versions and data checksum. Seven PNG figures show ROC, precision-recall, calibration, feature drift, attribution drift, local explanation and business costs.
 
-## Results status
+## Results: UCI benchmark
 
-Real-data results are **not yet available** in this starter release. Run the pipeline and report the observed values, including any failure to improve after adaptation. No metric or claim of improvement should be published before running the real dataset. The code has been smoke-tested on synthetic inputs, which are not evidence of credit-risk performance.
+Single run, seed 42. The observed split contains 16,400 source and 13,600 target accounts; the held-out source and target sets contain 3,280 and 10,880 accounts, respectively. Their observed default rates are 27.50% and 15.64%.
 
-Suggested results table (fill only with real runs):
+| Model | Source AUROC | Target AUROC | Target AP | Target Brier ↓ | Target ECE ↓ | Target cost / 1,000 ↓ |
+|---|---:|---:|---:|---:|---:|---:|
+| Logistic_source | 0.7427 | 0.6837 | 0.3805 | 0.1205 | 0.0579 | 578.31 |
+| XGB_source | 0.7656 | 0.7450 | 0.4281 | 0.1119 | 0.0129 | 509.10 |
+| XGB_pooled | **0.7669** | **0.7601** | **0.4530** | **0.1090** | **0.0085** | **499.17** |
+| XGB_target_calibrated | 0.7656 | 0.7450 | 0.4281 | 0.1119 | 0.0127 | 512.78 |
 
-| Model | Source AUROC | Target AUROC | Target AP | Target Brier | Target cost / 1,000 |
+Costs are evaluated at the common cutoff of 1/6, assuming a 5:1 false-negative to false-positive cost ratio.
+
+### 1. Cross-population generalization
+
+Logistic regression's AUROC decreased by 0.0590 and source-only XGBoost's by 0.0206 between the two held-out populations. Adding 1,360 labeled target training records to source training increased target AUROC by 0.0151 (1.51 percentage points), AP by 0.0249, and reduced Brier score by approximately 2.6%. This is a descriptive result, not a statistical significance claim; differences in case mix and prevalence complicate cross-domain comparisons.
+
+Sigmoid recalibration left ranking metrics unchanged and reduced target Brier score only slightly (0.111923 to 0.111879). ECE decreased from 0.012892 to 0.012743, yet hypothetical cost increased to 512.78. Better calibration by one measure need not yield better decisions at a given threshold.
+
+### 2. Feature and explanation shift
+
+Credit-limit PSI was 8.924, as expected from the disjoint ranges. Mean and recent credit utilization also shifted (PSI 0.769 and 0.723). The same source-trained XGBoost model retained a high across-domain Spearman correlation of mean absolute TreeSHAP feature importance ranks (0.9704 across 24 predictors). This does not imply individual explanations are invariant.
+
+| Feature | Source mean absolute TreeSHAP | Target mean absolute TreeSHAP | Source → target rank |
+|---|---:|---:|---|
+| Most recent repayment status (PAY_0) | 0.4452 | 0.3785 | 1 → 1 |
+| Credit limit | 0.1403 | 0.2474 | 4 → 2 |
+| Maximum payment delay | 0.2282 | 0.2142 | 3 → 3 |
+| Most recent repayment amount (PAY_AMT1) | 0.0888 | 0.2047 | 6 → 4 |
+| Delinquent months | 0.2335 | 0.2019 | 2 → 5 |
+
+The most recent repayment status remained the leading attribution; credit-limit and repayment-amount attributions became larger in the target population. Credit-limit differences are engineered into the split, and trees do not extrapolate continuous trends beyond their training ranges. These are model-specific log-odds contributions, not causal effects.
+
+### 3. Business decision analysis
+
+At the common cutoff, pooled XGBoost reduced hypothetical cost per 1,000 target accounts by 9.93 units (1.95%) relative to source XGBoost and by 79.14 units (13.68%) relative to logistic regression. It flagged 27.90% of accounts and identified 59.87% of observed defaults, versus 28.06% flagged and 58.99% recall for source XGBoost.
+
+Pooled XGBoost also achieved the lowest observed cost among the four models at each tested cost ratio (1:1, 2:1, 5:1, 10:1, 20:1), using the corresponding analytical cutoff. At 20:1 it flagged 86.66% of accounts to identify 96.42% of defaults, illustrating the trade-off with review capacity. Costs at different ratios are not directly comparable.
+
+### 4. Subgroup reliability audit
+
+Target test results at the common cutoff:
+
+| Age band | n | Source XGB ECE | Pooled XGB ECE | Pooled recall | Pooled false-positive rate |
 |---|---:|---:|---:|---:|---:|
-| Logistic_source | — | — | — | — | — |
-| XGB_source | — | — | — | — | — |
-| XGB_pooled | — | — | — | — | — |
-| XGB_target_calibrated | — | — | — | — | — |
+| ≤30 | 2,942 | 0.0079 | 0.0133 | 56.64% | 20.48% |
+| 31–45 | 6,318 | 0.0143 | 0.0058 | 59.87% | 22.29% |
+| 46+ | 1,620 | 0.0461 | 0.0374 | 64.02% | 23.53% |
+
+The oldest band retained the largest age-group calibration error, and the youngest band's ECE increased after adaptation despite the aggregate improvement. For sex codes 1 and 2, pooled recall was 62.34% and 58.07%, respectively, and false-positive rates were 22.95% and 21.39%. This audit does not certify fairness; it identifies descriptive disparities for further investigation.
+
+### Reproducibility
+
+Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. No confidence intervals or repeated-seed evaluation are reported. The full results folder is generated locally by the experiment; the plots and raw output tables should be committed separately.
 
 ## Limitations and next steps
 
