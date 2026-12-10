@@ -6,7 +6,7 @@ An educational machine learning experiment at the intersection of financial risk
 
 ![Research snapshot: 30,000 records, target AUROC 0.7601, gain 1.51 percentage points, and 13.68% lower hypothetical cost than logistic regression](assets/overview.svg)
 
-**Project status:** Benchmark completed; exploratory robustness extension implemented, awaiting execution. This is a reproducible research portfolio project, not a deployed credit-scoring product.
+**Project status:** Benchmark and exploratory robustness extension completed; original and follow-up results included. This is a reproducible research portfolio project, not a deployed credit-scoring product.
 
 ## Research questions
 
@@ -148,7 +148,7 @@ The oldest band retained the largest age-group calibration error, and the younge
 
 ### Reproducibility
 
-Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. The visual summaries above are static SVGs derived from the supplied CSV and JSON outputs; the original ROC, precision-recall, reliability diagrams and full output tables are produced by `run.py`. The original result files are included in the gallery below. The three original automated tests passed independently on the starter code; the two new robustness tests and real-data extension are pending execution.
+Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. The visual summaries above are static SVGs derived from the supplied CSV and JSON outputs; the original ROC, precision-recall, reliability diagrams and full output tables are produced by `run.py`. The original result files are included in the gallery below. The original three automated tests passed on the starter code; the full five-test suite's latest execution has not been independently verified. Both real-data runs report the same dataset SHA-256 and seed.
 
 ## Original experiment gallery
 
@@ -204,8 +204,43 @@ python robustness.py --data data/credit.csv --bootstrap 500
 
 Outputs: `robustness_results/matched_budget_metrics.csv`, `paired_bootstrap_intervals.csv`, `naive_policy_baselines.csv`, and `manifest.json`.
 
-**Status: implemented, not yet run on real data.** This extension reuses an already-inspected benchmark test population; it is exploratory, not independent confirmation. No uncertainty estimates or ablation results are claimed until execution.
+### Observed robustness results
+
+**Status: completed.** The extension uses the same dataset hash, seed 42, 1,360 additional labeled target or source accounts, and 10,880 target test accounts. It reuses an already-inspected test population, so the findings are exploratory rather than independent confirmation.
+
+| Model | AUROC (all 24 features) | AUROC (20 features, limit and ratios removed) |
+|---|---:|---:|
+| Source XGBoost | 0.7450 | 0.7217 |
+| Source + extra source labels | 0.7488 | 0.7259 |
+| Pooled XGBoost | **0.7601** | **0.7454** |
+| Target-only XGBoost | 0.7358 | 0.7315 |
+| Source recalibrated on matched target labels | 0.7450 | 0.7217 |
+
+![Paired bootstrap AUROC differences with 95% confidence intervals](assets/robustness-auroc.svg)
+
+| Pooled minus comparison | AUROC difference, all features (95% CI) | AUROC difference, ablated (95% CI) |
+|---|---:|---:|
+| Source-only | +0.01515 [0.00857, 0.02155] | +0.02366 [0.01567, 0.03123] |
+| Extra-source control | +0.01128 [0.00550, 0.01736] | +0.01951 [0.01192, 0.02617] |
+| Target-only | +0.02432 [0.01776, 0.03186] | +0.01389 [0.00612, 0.02221] |
+
+The pooled model outperforms the additional-source control at the same training-set size, and its AUROC advantage persists after removing credit limit and the three explicit ratio features. This supports the value of target-domain labels in this experimental setting, although removing these features does not eliminate all proxies for credit limit. Absolute pooled AUROC is lower after ablation (0.7454 versus 0.7601).
+
+### Financial uncertainty: a necessary distinction
+
+For the full feature set, paired bootstrap differences for pooled minus source-only XGBoost are:
+
+| Metric | Difference | 95% percentile interval |
+|---|---:|---:|
+| AUROC | +0.01515 | [0.00857, 0.02155] |
+| Average precision | +0.02487 | [0.01523, 0.03534] |
+| Brier score | −0.00288 | [−0.00374, −0.00204] |
+| Hypothetical cost / 1,000 | −9.93 | [−23.16, +4.02] |
+
+The cost interval includes zero: the observed 1.95% cost reduction versus source-only XGBoost should **not** be interpreted as a conclusive reduction. The predictive and calibration improvements have intervals excluding zero in this conditional bootstrap, but training variability, multiple comparisons and independent external validation remain unaddressed.
+
+Full follow-up evidence: [matched-budget metrics](robustness_results/matched_budget_metrics.csv) · [paired bootstrap intervals](robustness_results/paired_bootstrap_intervals.csv) · [naive policy baselines](robustness_results/naive_policy_baselines.csv) · [run manifest](robustness_results/manifest.json).
 
 ## Limitations and next steps
 
-One historical institution/population; no external or temporal validation, no measured exposure or loss given default, no causal inference, no statistical confidence intervals, and a fixed engineered shift. The label is next-month default rather than lifetime credit loss. The exploratory robustness extension addresses some of these gaps once executed. For stronger evidence, repeat the reverse shift and across seeds, validate on an independent chronological benchmark, and evaluate operational costs using observed outcomes. **Research/portfolio use only; not suitable for actual lending or credit decisions.**
+One historical institution/population; no external or temporal validation, no measured exposure or loss given default, no causal inference, no independent confirmatory intervals or training-variation estimates, and a fixed engineered shift. The label is next-month default rather than lifetime credit loss. The completed exploratory robustness extension provides conditional bootstrap intervals and matched-budget sensitivity checks, not independent confirmation. For stronger evidence, repeat the reverse shift and across seeds, validate on an independent chronological benchmark, and evaluate operational costs using observed outcomes. **Research/portfolio use only; not suitable for actual lending or credit decisions.**
