@@ -4,6 +4,10 @@
 
 An educational machine learning experiment at the intersection of financial risk, business analytics, and trustworthy AI. The question is not merely whether a model predicts default, but whether its discrimination, calibration, explanations and hypothetical review costs remain reliable when the customer population changes.
 
+![Research snapshot: 30,000 records, target AUROC 0.7601, gain 1.51 percentage points, and 13.68% lower hypothetical cost than logistic regression](assets/overview.svg)
+
+**Project status:** Benchmark completed; exploratory robustness extension implemented, awaiting execution. This is a reproducible research portfolio project, not a deployed credit-scoring product.
+
 ## Research questions
 
 1. How does a source-trained model generalize to a credit-limit segment absent from its training data?
@@ -86,11 +90,17 @@ Costs are evaluated at the common cutoff of 1/6, assuming a 5:1 false-negative t
 
 ### 1. Cross-population generalization
 
+![Source and target AUROC comparison for four models](assets/performance.svg)
+
 Logistic regression's AUROC decreased by 0.0590 and source-only XGBoost's by 0.0206 between the two held-out populations. Adding 1,360 labeled target training records to source training increased target AUROC by 0.0151 (1.51 percentage points), AP by 0.0249, and reduced Brier score by approximately 2.6%. This is a descriptive result, not a statistical significance claim; differences in case mix and prevalence complicate cross-domain comparisons.
 
 Sigmoid recalibration left ranking metrics unchanged and reduced target Brier score only slightly (0.111923 to 0.111879). ECE decreased from 0.012892 to 0.012743, yet hypothetical cost increased to 512.78. Better calibration by one measure need not yield better decisions at a given threshold.
 
 ### 2. Feature and explanation shift
+
+![Population stability index of selected non-limit features](assets/feature-drift.svg)
+
+![Mean absolute TreeSHAP feature attribution across populations](assets/attribution.svg)
 
 Credit-limit PSI was 8.924, as expected from the disjoint ranges. Mean and recent credit utilization also shifted (PSI 0.769 and 0.723). The same source-trained XGBoost model retained a high across-domain Spearman correlation of mean absolute TreeSHAP feature importance ranks (0.9704 across 24 predictors). This does not imply individual explanations are invariant.
 
@@ -104,13 +114,27 @@ Credit-limit PSI was 8.924, as expected from the disjoint ranges. Mean and recen
 
 The most recent repayment status remained the leading attribution; credit-limit and repayment-amount attributions became larger in the target population. Credit-limit differences are engineered into the split, and trees do not extrapolate continuous trends beyond their training ranges. These are model-specific log-odds contributions, not causal effects.
 
+#### Individual prediction
+
+![Waterfall of TreeSHAP log-odds contributions for one illustrative account](assets/local-explanation.svg)
+
+This example is selected as the highest predicted risk on the target test set, not a representative account. The source XGBoost prediction is 89.03% (base margin −0.9814; final margin 2.0943). The values are model contributions, not causes of default.
+
 ### 3. Business decision analysis
+
+![Cost sensitivity for four models across five cost ratios](assets/cost-sensitivity.svg)
+
+![Default detection versus review workload under alternative cost ratios](assets/decision-tradeoff.svg)
 
 At the common cutoff, pooled XGBoost reduced hypothetical cost per 1,000 target accounts by 9.93 units (1.95%) relative to source XGBoost and by 79.14 units (13.68%) relative to logistic regression. It flagged 27.90% of accounts and identified 59.87% of observed defaults, versus 28.06% flagged and 58.99% recall for source XGBoost.
 
 Pooled XGBoost also achieved the lowest observed cost among the four models at each tested cost ratio (1:1, 2:1, 5:1, 10:1, 20:1), using the corresponding analytical cutoff. At 20:1 it flagged 86.66% of accounts to identify 96.42% of defaults, illustrating the trade-off with review capacity. Costs at different ratios are not directly comparable.
 
+**Decision baseline check.** With 1,702 defaults and 9,178 non-defaults among 10,880 target test accounts, reviewing no accounts costs 782.17 units per 1,000 at 5:1, while reviewing all accounts costs 843.57. Pooled XGBoost's 499.17 is below both unconditional policies under those assumptions. At this cutoff, it misses 683 defaults and flags 2,016 non-default accounts. A review flag is not a denial decision; no observed review effectiveness, credit losses, or actual revenue is available.
+
 ### 4. Subgroup reliability audit
+
+![Age subgroup calibration errors before and after supervised adaptation](assets/subgroup.svg)
 
 Target test results at the common cutoff:
 
@@ -124,8 +148,28 @@ The oldest band retained the largest age-group calibration error, and the younge
 
 ### Reproducibility
 
-Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. No confidence intervals or repeated-seed evaluation are reported. The full results folder is generated locally by the experiment; the plots and raw output tables should be committed separately.
+Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. The visual summaries above are static SVGs derived from the supplied CSV and JSON outputs; the original ROC, precision-recall, reliability diagrams and full output tables are produced by `run.py`. The original result files have not yet been committed. The three original automated tests passed independently on the starter code; the two new robustness tests and real-data extension are pending execution.
+
+## Robustness extension
+
+The benchmark results prompted three additional questions: whether the pooled gain is more than test-sample variability, whether the effect is attributable to target-domain labels rather than just more training records, and how sensitive the conclusion is to including the split-defining feature.
+
+Run the separate exploratory analysis without overwriting the original results:
+
+```bash
+python -m pytest -q
+python robustness.py --data data/credit.csv --bootstrap 500
+```
+
+- **Matched label budgets:** pooled XGBoost, target-only XGBoost, and source-model sigmoid recalibration use the identical target-training subset (1,360 accounts); a source-only control receives 1,360 additional source records. All comparisons use the prespecified common cutoff, not target-validation threshold tuning.
+- **Feature ablation:** repeat with credit limit and its three explicit ratio features removed. Other predictors may still proxy credit limit, so this is a sensitivity check rather than proof of invariance.
+- **Paired bootstrap:** resample the same target test accounts within each observed label class for each pair of fitted models; report 95% percentile intervals on differences in AUROC, average precision, Brier score and hypothetical cost. Intervals are conditional on the fitted models and observed prevalence, and do not measure training variation or correct for multiple comparisons.
+- **Naive review policies:** report review-all and review-none costs under the five assumptions.
+
+Outputs: `robustness_results/matched_budget_metrics.csv`, `paired_bootstrap_intervals.csv`, `naive_policy_baselines.csv`, and `manifest.json`.
+
+**Status: implemented, not yet run on real data.** This extension reuses an already-inspected benchmark test population; it is exploratory, not independent confirmation. No uncertainty estimates or ablation results are claimed until execution.
 
 ## Limitations and next steps
 
-One historical institution/population; no external or temporal validation, no measured exposure or loss given default, no causal inference, no statistical confidence intervals, and a fixed engineered shift. The label is next-month default rather than lifetime credit loss. Before any stronger research claim, repeat in the reverse shift direction, add bootstrap intervals or repeated seeds, equalize target-label budgets, and validate on a chronological benchmark. **Research/portfolio use only; not suitable for actual lending or credit decisions.**
+One historical institution/population; no external or temporal validation, no measured exposure or loss given default, no causal inference, no statistical confidence intervals, and a fixed engineered shift. The label is next-month default rather than lifetime credit loss. The exploratory robustness extension addresses some of these gaps once executed. For stronger evidence, repeat the reverse shift and across seeds, validate on an independent chronological benchmark, and evaluate operational costs using observed outcomes. **Research/portfolio use only; not suitable for actual lending or credit decisions.**
