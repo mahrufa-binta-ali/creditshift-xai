@@ -148,13 +148,41 @@ The oldest band retained the largest age-group calibration error, and the younge
 
 ### Reproducibility
 
-Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. The visual summaries above are static SVGs derived from the supplied CSV and JSON outputs; the original ROC, precision-recall, reliability diagrams and full output tables are produced by `run.py`. The original result files have not yet been committed. The three original automated tests passed independently on the starter code; the two new robustness tests and real-data extension are pending execution.
+Observed run: Python 3.12.10, scikit-learn 1.10.0, XGBoost 3.4.1, seed 42. The run manifest reports the input CSV SHA-256 as `45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0`. The reported tables and seven plots were checked against the supplied run outputs; the raw CSV was not independently verified in this review. The visual summaries above are static SVGs derived from the supplied CSV and JSON outputs; the original ROC, precision-recall, reliability diagrams and full output tables are produced by `run.py`. The original result files are included in the gallery below. The three original automated tests passed independently on the starter code; the two new robustness tests and real-data extension are pending execution.
 
 ## Original experiment gallery
 
 <!-- ORIGINAL_GALLERY_START -->
 
-The eight visual summaries above are already embedded. To attach the seven original PNGs and all benchmark output tables, run `python attach_results.py --from results` from the updated repository root (or provide the path to the original results directory). The helper checks the reported dataset hash, seed and cost ratio against this benchmark, copies only the expected output files, and updates this gallery. It does not upload raw customer data.
+The original benchmark artifacts are included in [results/](results/). See the [generated experiment summary](results/SUMMARY.md) and [run manifest](results/run_manifest.json).
+
+**ROC curves**
+
+![ROC curves](results/roc.png)
+
+**Precision–recall curves**
+
+![Precision–recall curves](results/pr.png)
+
+**Probability calibration diagrams**
+
+![Probability calibration diagrams](results/calibration.png)
+
+**Population stability index**
+
+![Population stability index](results/feature_drift.png)
+
+**Global TreeSHAP attribution shift**
+
+![Global TreeSHAP attribution shift](results/attribution_shift.png)
+
+**Individual TreeSHAP explanation**
+
+![Individual TreeSHAP explanation](results/local_explanation.png)
+
+**Hypothetical cost comparison**
+
+![Hypothetical cost comparison](results/business_cost.png)
 
 <!-- ORIGINAL_GALLERY_END -->
 

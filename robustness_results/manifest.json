@@ -1,0 +1,16 @@
+{
+  "seed": 42,
+  "bootstrap_replicates": 500,
+  "target_training_n": 1360,
+  "source_extra_n": 1360,
+  "target_test_n": 10880,
+  "data_sha256": "45bcf4df62ff2e237a74eb155cabfb4bbbc171219a0637daef44fdad07503dd0",
+  "fixed_cutoff": 0.16666666666666666,
+  "excluded_features": [
+    "LIMIT_BAL",
+    "mean_payment_to_limit",
+    "mean_utilization",
+    "recent_utilization"
+  ],
+  "note": "Exploratory reuse of benchmark test set. Intervals conditional on fitted models and observed class counts."
+}
